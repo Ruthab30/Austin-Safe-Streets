@@ -331,6 +331,6 @@ City's [Vision Zero Viewer](https://visionzero.austin.gov/viewer).
 - Fast loading: data is saved and reused for 12 hours, citywide numbers are cached, and the map and
   table update on their own without reloading the page.
 
-**Built by:** [your names] for [class name], with Python, pandas, Plotly, pydeck and Streamlit.
+**Built by:** Rutha B. & Mina S. for Intro to Programming, with Python, pandas, Plotly, pydeck and Streamlit.
 """
     )
