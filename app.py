@@ -10,7 +10,9 @@ from analysis import (
     crashes_by_month,
     filter_by_area,
     filter_by_time,
+    filter_previous_period,
     hour_label,
+    percent_change,
     search_street,
     severity_counts,
     summarize,
@@ -24,6 +26,8 @@ from styles import (
     card_title,
     chip,
     kpi_card,
+    map_legend,
+    risk_tiles,
     severity_bar,
     style_chart,
 )
@@ -60,7 +64,7 @@ def buildings_layer():
         binary=False,
         extruded=True,                   # raise each outline into a 3D block
         get_elevation="properties.render_height",  # height in meters
-        get_fill_color=[58, 58, 76, 235],          # dark slate gray
+        get_fill_color=[40, 40, 54, 240],          # dark slate, so crash columns stand out
         stroked=False,
         pickable=False,
     )
@@ -79,9 +83,11 @@ def citywide_stats(months):
     """All the citywide numbers for one time range, calculated once and cached."""
     crashes, _ = get_data()
     in_range = filter_by_time(crashes, months)
+    previous = filter_previous_period(crashes, months)
     return {
         "in_range": in_range,
         "summary": summarize(in_range),
+        "previous": summarize(previous) if previous is not None else None,
         "by_month": crashes_by_month(in_range),
         "by_hour": crashes_by_hour(in_range),
         "severity": severity_counts(in_range),
@@ -109,12 +115,12 @@ def map_card(in_range):
         if focus == "All of Austin":
             shown = in_range
             lat, lon = AUSTIN_CENTER
-            zoom, pitch, hex_size, max_height = 10.2, 50, 300, 6000
+            zoom, pitch, hex_size, max_height = 10.2, 50, 300, 7000
         else:
             shown = filter_by_area(in_range, focus, radius)
             lat, lon = PLACES[focus]
             zoom = {0.5: 14.6, 1.0: 13.8, 2.0: 13.0}[radius]
-            pitch, hex_size, max_height = 60, 45, 450
+            pitch, hex_size, max_height = 60, 45, 900
 
         serious = shown[shown["severity"].isin(["Fatal", "Serious injury"])]
         chip(f"Crashes on map: {len(shown):,}  ·  Serious or fatal: {len(serious):,}")
@@ -154,12 +160,16 @@ def map_card(in_range):
             initial_view_state=view,
             map_provider="carto",
             map_style=pdk.map_styles.CARTO_DARK,
-            tooltip={"text": "{elevationValue} crashes in this area"},
+            tooltip={
+                "html": "<b>{elevationValue}</b> crashes here",
+                "style": {"backgroundColor": "#1C1C22", "color": "#F5F5F7",
+                          "borderRadius": "12px", "padding": "8px 12px"},
+            },
         )
         st.pydeck_chart(deck, height=540)
-        st.caption("Gray blocks = real buildings (OpenStreetMap). Purple-to-lime columns = crashes: "
-                   "taller and brighter means more. Lime dots = serious or fatal crashes. "
-                   "Buildings appear when zoomed in. Drag to move, right-drag to tilt, scroll to zoom.")
+        map_legend()
+        st.caption("Gray blocks are real buildings (OpenStreetMap), shown when zoomed in. "
+                   "Drag to move, right-drag to tilt, scroll over the map to zoom.")
 
 
 @st.fragment
@@ -189,10 +199,16 @@ def locations_card(in_range):
             rows = search_street(rows, text)
 
         if len(rows) == 0:
-            st.warning("No crashes match. Check the spelling or try a different filter.")
+            if text.strip() != "":
+                st.warning(f"No crashes match \"{text}\". Check the spelling or try a different filter.")
+            else:
+                st.info("No crashes of this type in this time range.")
             return
 
         table = top_locations(rows, 8)
+        st.download_button("Download this table", table.to_csv(index_label="Rank"),
+                           file_name="austin_dangerous_locations.csv",
+                           icon=":material/download:")
         st.dataframe(
             table,
             width="stretch",
@@ -228,7 +244,8 @@ with range_col:
     if time_label is None:  # clicking the selected pill again un-selects it
         time_label = "12 months"
 with refresh_col:
-    if st.button("🔄", help="Download the latest data from the City"):
+    if st.button("Refresh", icon=":material/refresh:",
+                 help="Download the latest data from the City"):
         load_with_backup(force_refresh=True)
         st.cache_data.clear()
         st.rerun()
@@ -236,6 +253,17 @@ with refresh_col:
 stats = citywide_stats(TIME_RANGES[time_label])
 in_range = stats["in_range"]
 summary = stats["summary"]
+previous = stats["previous"]  # None when there's no earlier period to compare to
+
+
+def change(key):
+    """Percent change of one card's number vs. the previous period."""
+    if previous is None:
+        return None
+    return percent_change(summary[key], previous[key])
+
+
+compare_text = f"vs previous {time_label}"
 
 left, right = st.columns([2, 3], gap="medium")
 
@@ -243,12 +271,15 @@ left, right = st.columns([2, 3], gap="medium")
 with left:
     a, b = st.columns(2)
     with a:
-        kpi_card("Crashes", f"{summary['crashes']:,}", f"last {time_label}", highlight=True)
+        kpi_card("Crashes", f"{summary['crashes']:,}", f"last {time_label}", highlight=True,
+                 change=change("crashes"), compare_text=compare_text)
     with b:
-        kpi_card("Serious injuries", f"{summary['serious']:,}")
+        kpi_card("Serious injuries", f"{summary['serious']:,}",
+                 change=change("serious"), compare_text=compare_text)
     c, d = st.columns(2)
     with c:
-        kpi_card("Deaths", f"{summary['deaths']:,}")
+        kpi_card("Deaths", f"{summary['deaths']:,}",
+                 change=change("deaths"), compare_text=compare_text)
     with d:
         hours = stats["by_hour"]
         peak = hours.sort_values("Crashes", ascending=False).iloc[0]
@@ -258,6 +289,10 @@ with left:
     with st.container(key="card-severity"):
         card_title("Severity overview", "How bad were the crashes?")
         severity_bar(stats["severity"])
+
+    with st.container(key="card-risk"):
+        card_title("Who's at risk", "People walking and biking, in the selected time range")
+        risk_tiles(int(in_range["pedestrian_hurt"].sum()), int(in_range["cyclist_hurt"].sum()))
 
     with st.container(key="card-trend"):
         card_title("Crashes per month",
@@ -273,7 +308,10 @@ with left:
                       for h in hours["Hour"]]
         hour_bars = px.bar(hours, x="Hour", y="Crashes")
         hour_bars.update_traces(marker_color=bar_colors, marker_line_width=0)
-        hour_bars.update_xaxes(dtick=3)
+        hour_bars.update_xaxes(
+            tickvals=[0, 3, 6, 9, 12, 15, 18, 21],
+            ticktext=["12 AM", "3 AM", "6 AM", "9 AM", "Noon", "3 PM", "6 PM", "9 PM"],
+        )
         st.plotly_chart(style_chart(hour_bars, height=190), width="stretch")
 
 # ---------- Right side: map and table ----------

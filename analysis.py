@@ -30,6 +30,28 @@ def filter_by_time(df, months):
     return df[df["crash_time"] >= cutoff]
 
 
+def filter_previous_period(df, months):
+    """The stretch of time just BEFORE the current time range, of the same length.
+
+    Used to compare: "crashes this year vs. the year before".
+    Returns None when the data doesn't go back far enough.
+    """
+    current = filter_by_time(df, months)
+    start = current["crash_time"].min().normalize()  # first day of the current range
+    length = df["crash_time"].max() - start         # how long the current range is
+    previous_start = start - length
+    if df["crash_time"].min() > previous_start + pd.Timedelta(days=7):
+        return None  # we don't have that much history
+    return df[(df["crash_time"] >= previous_start) & (df["crash_time"] < start)]
+
+
+def percent_change(new, old):
+    """How much a number went up or down, in percent. None if old is 0."""
+    if old == 0:
+        return None
+    return (new - old) / old * 100
+
+
 def filter_by_area(df, place, radius):
     """Keep only crashes within `radius` miles of a place from PLACES."""
     lat, lon = PLACES[place]

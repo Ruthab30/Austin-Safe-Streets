@@ -13,7 +13,7 @@ C = COLORS  # shorter name, used inside the CSS below
 CSS = f"""
 <style>
 [data-testid="stHeader"] {{ background: transparent; }}
-.block-container {{ padding-top: 1.4rem; padding-bottom: 1rem; max-width: 1500px; }}
+.block-container {{ padding-top: 3.6rem; padding-bottom: 1rem; max-width: 1500px; }}
 
 div[class*="st-key-card"] {{
     background: {C['card']};
@@ -38,6 +38,11 @@ div[class*="st-key-card"] {{
 .kpi-label {{ font-size: 15px; color: #C9C9D1; }}
 .kpi-value {{ font-size: 36px; font-weight: 600; color: {C['text']}; line-height: 1.1; }}
 .kpi-note {{ font-size: 12px; color: {C['muted']}; margin-left: 6px; font-weight: 400; }}
+.kpi-change {{ font-size: 12px; font-weight: 600; margin-top: 4px; }}
+.up {{ color: {C['pink']}; }}
+.down {{ color: {C['lime']}; }}
+.kpi.highlight .up {{ color: #D6234A; }}
+.kpi.highlight .down {{ color: #4E7A00; }}
 .kpi.highlight {{ background: #FFFFFF; }}
 .kpi.highlight .kpi-label, .kpi.highlight .kpi-note {{ color: #4A4A55; }}
 .kpi.highlight .kpi-value {{ color: {C['background']}; }}
@@ -49,6 +54,18 @@ div[class*="st-key-card"] {{
 .sev-bar div {{ border-radius: 999px; min-width: 6px; }}
 .legend {{ display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 13px; color: #C9C9D1; }}
 .dot {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }}
+
+.risk-row {{ display: flex; gap: 12px; margin-top: 6px; }}
+.risk {{ flex: 1; background: {C['background']}; border-radius: 18px; padding: 14px 16px; }}
+.risk-icon {{ font-size: 22px; }}
+.risk-value {{ font-size: 28px; font-weight: 600; color: {C['text']}; line-height: 1.2; }}
+.risk-label {{ font-size: 12px; color: {C['muted']}; }}
+
+.map-legend {{ display: flex; align-items: center; gap: 10px; font-size: 12px; color: {C['muted']}; }}
+.ramp {{
+    width: 140px; height: 10px; border-radius: 999px;
+    background: linear-gradient(90deg, {C['lavender']}, {C['purple']}, {C['lime']});
+}}
 
 .chip {{
     display: inline-block; background: #FFFFFF; color: {C['background']};
@@ -78,14 +95,45 @@ def brand_header(subtitle):
     )
 
 
-def kpi_card(label, value, note="", highlight=False):
-    """One rounded number card. highlight=True makes it white."""
+def kpi_card(label, value, note="", highlight=False, change=None, compare_text=""):
+    """One rounded number card. highlight=True makes it white.
+
+    change = percent up or down vs. the previous period (or None to hide it).
+    For crashes, going UP is bad (pink) and going DOWN is good (lime).
+    """
     css_class = "kpi highlight" if highlight else "kpi"
+    change_html = ""
+    if change is not None:
+        arrow, color = ("▲", "up") if change > 0 else ("▼", "down")
+        change_html = (f'<div class="kpi-change {color}">{arrow} {abs(change):.0f}% '
+                       f'<span class="kpi-note" style="margin-left:2px">{compare_text}</span></div>')
     show_html(
         f'<div class="{css_class}">'
         f'<div class="kpi-label">{label}</div>'
-        f'<div class="kpi-value">{value}<span class="kpi-note">{note}</span></div>'
+        f'<div><div class="kpi-value">{value}<span class="kpi-note">{note}</span></div>'
+        f'{change_html}</div>'
         '</div>'
+    )
+
+
+def risk_tiles(pedestrians, cyclists):
+    """Two dark tiles: pedestrians and cyclists seriously hurt or killed."""
+    show_html(
+        '<div class="risk-row">'
+        f'<div class="risk"><div class="risk-icon">🚶</div><div class="risk-value">{pedestrians:,}</div>'
+        '<div class="risk-label">pedestrians seriously hurt or killed</div></div>'
+        f'<div class="risk"><div class="risk-icon">🚲</div><div class="risk-value">{cyclists:,}</div>'
+        '<div class="risk-label">cyclists seriously hurt or killed</div></div>'
+        '</div>'
+    )
+
+
+def map_legend():
+    """A small color ramp explaining the map columns."""
+    show_html(
+        '<div class="map-legend">Fewer crashes <div class="ramp"></div> More crashes'
+        '<span style="margin-left:14px"><span class="dot" style="background:#C6F432"></span>'
+        'Serious or fatal crash</span></div>'
     )
 
 
