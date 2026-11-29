@@ -1,7 +1,7 @@
 # places.py
 # Dictionaries the rest of the app looks things up in.
 
-# Austin places people can pick in the sidebar.
+# Austin places people can pick to zoom the map in on.
 # Each name points to a (latitude, longitude) tuple.
 # These coordinates are approximate: double-check any you change on Google Maps.
 PLACES = {
@@ -19,25 +19,41 @@ PLACES = {
     "Austin airport (AUS)": (30.1975, -97.6664),
 }
 
+# Where the map starts when showing all of Austin.
+AUSTIN_CENTER = (30.285, -97.735)
+
 # The radius choices, in miles.
 RADIUS_CHOICES = [0.5, 1.0, 2.0]
 
 # Time range choices: label shown to the user -> number of months.
 TIME_RANGES = {
-    "Last 3 months": 3,
-    "Last 12 months": 12,
-    "Last 2 years": 24,
+    "3 months": 3,
+    "12 months": 12,
+    "2 years": 24,
 }
 
 # The four severity levels, worst first.
 SEVERITY_ORDER = ["Fatal", "Serious injury", "Injury", "No injury"]
 
-# One color per severity. Red always means the worst outcome.
+# The app's color palette (dark dashboard style).
+COLORS = {
+    "background": "#0B0B0F",
+    "card": "#1C1C22",
+    "purple": "#7B4DFF",
+    "lavender": "#CDB8FF",
+    "lime": "#C6F432",
+    "pink": "#FF4D6D",
+    "text": "#F5F5F7",
+    "muted": "#9A9AA5",
+    "grid": "#2A2A33",
+}
+
+# One color per severity, from calm (lavender) to alarming (pink).
 SEVERITY_COLORS = {
-    "Fatal": "#FF4B4B",
-    "Serious injury": "#FF8C42",
-    "Injury": "#FFD166",
-    "No injury": "#6C7A89",
+    "Fatal": COLORS["pink"],
+    "Serious injury": COLORS["lime"],
+    "Injury": COLORS["purple"],
+    "No injury": COLORS["lavender"],
 }
 
 # Days of the week in calendar order (so charts don't sort them alphabetically).

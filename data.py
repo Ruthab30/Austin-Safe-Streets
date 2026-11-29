@@ -2,6 +2,7 @@
 # Downloading the crash data from the City of Austin, cleaning it,
 # and keeping a backup copy for when the internet is down.
 
+import io
 import os
 from datetime import datetime, timedelta
 
@@ -11,10 +12,16 @@ import requests
 from places import SEVERITY_COLORS
 
 # The City of Austin crash dataset (one row per crash). No API key needed.
-URL = "https://data.austintexas.gov/resource/y2wy-tgr5.json"
+# We ask for CSV instead of JSON: it's a smaller download and faster to read.
+URL = "https://data.austintexas.gov/resource/y2wy-tgr5.csv"
 
-# The file we save a copy of the data to.
+# The file we save a copy of the data to, and a file that remembers when.
 BACKUP_FILE = "crashes_backup.csv"
+TIME_FILE = "last_download.txt"
+
+# Reuse the saved copy if it's newer than this. The City only adds new
+# crash reports about once a day, so downloading more often wastes time.
+FRESH_HOURS = 12
 
 # The only columns we ask the API for (the dataset has about 45).
 COLUMNS = [
@@ -60,7 +67,7 @@ def load_crashes():
     }
     response = requests.get(URL, params=settings, timeout=90)
     response.raise_for_status()  # stop here if the API sent an error
-    return pd.DataFrame(response.json())
+    return pd.read_csv(io.StringIO(response.text))
 
 
 def get_severity(row):
@@ -116,20 +123,51 @@ def clean_crashes(df):
     return df.reset_index(drop=True)
 
 
-def load_with_backup():
-    """Try the live API first. If that fails, use the saved backup file.
+def save_backup(df):
+    """Save the cleaned table, and write down the time we downloaded it."""
+    df.to_csv(BACKUP_FILE, index=False)
+    with open(TIME_FILE, "w") as file:
+        file.write(datetime.now().isoformat())
+
+
+def read_backup():
+    """Read the saved table and fix the column types CSV files lose."""
+    df = pd.read_csv(BACKUP_FILE)
+    df["crash_time"] = pd.to_datetime(df["crash_time"])
+    df["month"] = pd.to_datetime(df["month"])
+    df["location"] = df["location"].astype(str)
+    return df
+
+
+def backup_is_fresh():
+    """True if we downloaded the data less than FRESH_HOURS hours ago."""
+    if not (os.path.exists(BACKUP_FILE) and os.path.exists(TIME_FILE)):
+        return False
+    try:
+        with open(TIME_FILE) as file:
+            saved_time = datetime.fromisoformat(file.read().strip())
+        age = datetime.now() - saved_time
+        return age < timedelta(hours=FRESH_HOURS)
+    except (ValueError, TypeError):
+        return False  # the time file is damaged: treat the copy as old
+
+
+def load_with_backup(force_refresh=False):
+    """Get the crash data the fastest way that works.
+
+    1. If the saved copy is recent, use it (instant, no download).
+    2. Otherwise download fresh data from the City and save a new copy.
+    3. If the download fails, fall back to the saved copy, even if it's old.
 
     Returns the cleaned table and a word saying where it came from.
     """
+    if not force_refresh and backup_is_fresh():
+        return read_backup(), "saved"
     try:
         df = clean_crashes(load_crashes())
-        df.to_csv(BACKUP_FILE, index=False)  # refresh the backup for next time
+        save_backup(df)
         return df, "live"
     except Exception:
         if os.path.exists(BACKUP_FILE):
-            df = pd.read_csv(BACKUP_FILE)
-            df["crash_time"] = pd.to_datetime(df["crash_time"])
-            df["month"] = pd.to_datetime(df["month"])
-            df["location"] = df["location"].astype(str)
-            return df, "backup"
+            return read_backup(), "backup"
         raise  # no internet AND no backup: nothing we can do

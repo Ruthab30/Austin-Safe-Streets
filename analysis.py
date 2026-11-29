@@ -19,9 +19,14 @@ def miles_between(lat1, lon1, lat2, lon2):
 
 
 def filter_by_time(df, months):
-    """Keep only crashes from the last `months` months of the data."""
+    """Keep only crashes from the last `months` months of the data.
+
+    The cutoff is moved to the start of a month, so the monthly chart
+    never begins with a half-empty month.
+    """
     newest = df["crash_time"].max()
     cutoff = newest - pd.DateOffset(months=months)
+    cutoff = cutoff.to_period("M").to_timestamp() + pd.DateOffset(months=1)
     return df[df["crash_time"] >= cutoff]
 
 
