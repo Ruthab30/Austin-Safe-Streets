@@ -9,7 +9,8 @@ from datetime import datetime, timedelta
 import pandas as pd
 import requests
 
-from places import SEVERITY_COLORS
+from places import SEVERITY_COLORS, SEVERITY_WEIGHTS
+from zones import add_districts
 
 # The City of Austin crash dataset (one row per crash). No API key needed.
 # We ask for CSV instead of JSON: it's a smaller download and faster to read.
@@ -115,6 +116,7 @@ def clean_crashes(df):
     # Severity word and its map color.
     df["severity"] = df.apply(get_severity, axis=1)
     df["color"] = df["severity"].map(SEVERITY_COLORS)
+    df["weight"] = df["severity"].map(SEVERITY_WEIGHTS)  # how hot it glows on the heatmap
 
     # True/False: was a pedestrian or cyclist seriously hurt or killed?
     df["pedestrian_hurt"] = (df["pedestrian_serious_injury_count"] + df["pedestrian_death_count"]) > 0
@@ -136,6 +138,8 @@ def read_backup():
     df["crash_time"] = pd.to_datetime(df["crash_time"])
     df["month"] = pd.to_datetime(df["month"])
     df["location"] = df["location"].astype(str)
+    if "weight" not in df.columns:  # backups made by older versions of the app
+        df["weight"] = df["severity"].map(SEVERITY_WEIGHTS)
     return df
 
 
@@ -162,12 +166,12 @@ def load_with_backup(force_refresh=False):
     Returns the cleaned table and a word saying where it came from.
     """
     if not force_refresh and backup_is_fresh():
-        return read_backup(), "saved"
+        return add_districts(read_backup()), "saved"
     try:
-        df = clean_crashes(load_crashes())
+        df = add_districts(clean_crashes(load_crashes()))
         save_backup(df)
         return df, "live"
     except Exception:
         if os.path.exists(BACKUP_FILE):
-            return read_backup(), "backup"
+            return add_districts(read_backup()), "backup"
         raise  # no internet AND no backup: nothing we can do

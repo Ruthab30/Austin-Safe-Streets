@@ -3,7 +3,7 @@
 
 import pandas as pd
 
-from places import PLACES, SEVERITY_ORDER, WEEKDAYS
+from places import SEVERITY_ORDER, WEEKDAYS
 
 
 def miles_between(lat1, lon1, lat2, lon2):
@@ -50,13 +50,6 @@ def percent_change(new, old):
     if old == 0:
         return None
     return (new - old) / old * 100
-
-
-def filter_by_area(df, place, radius):
-    """Keep only crashes within `radius` miles of a place from PLACES."""
-    lat, lon = PLACES[place]
-    distances = miles_between(lat, lon, df["latitude"], df["longitude"])
-    return df[distances <= radius]
 
 
 def search_street(df, text):
@@ -118,6 +111,32 @@ def crashes_by_hour(df):
     for hour in df["hour"]:
         counts[int(hour)] += 1
     return pd.DataFrame({"Hour": list(counts.keys()), "Crashes": list(counts.values())})
+
+
+def weekly_totals(df, column=None, max_bars=52):
+    """Totals per week, for the small bar charts inside the number cards.
+
+    column=None counts crashes; otherwise it adds up that column.
+    Long time ranges are grouped into bigger chunks so there are never too many bars.
+    """
+    weeks = df.set_index("crash_time").resample("W")
+    totals = weeks.size() if column is None else weeks[column].sum()
+    totals = totals.to_list()
+    chunk = max(1, -(-len(totals) // max_bars))  # round up
+    return [sum(totals[i:i + chunk]) for i in range(0, len(totals), chunk)]
+
+
+def district_counts(df):
+    """Crashes and serious-or-fatal crashes in each council district, most first."""
+    in_districts = df[df["district"] > 0]
+    table = (
+        in_districts.groupby("district")
+        .agg(crashes=("district", "size"),
+             serious=("severity", lambda s: s.isin(["Fatal", "Serious injury"]).sum()))
+        .sort_values("crashes", ascending=False)
+        .reset_index()
+    )
+    return table
 
 
 def crashes_by_weekday(df):
