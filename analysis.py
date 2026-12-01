@@ -6,18 +6,6 @@ import pandas as pd
 from places import SEVERITY_ORDER, WEEKDAYS
 
 
-def miles_between(lat1, lon1, lat2, lon2):
-    """Distance in miles between two points (accurate enough inside one city).
-
-    At Austin's latitude, 1 degree north-south is about 69 miles and
-    1 degree east-west is about 60 miles. Then it's the Pythagorean theorem.
-    Works on single numbers or on whole pandas columns.
-    """
-    north_south = (lat2 - lat1) * 69
-    east_west = (lon2 - lon1) * 60
-    return (north_south ** 2 + east_west ** 2) ** 0.5
-
-
 def filter_by_time(df, months):
     """Keep only crashes from the last `months` months of the data.
 
@@ -155,12 +143,6 @@ def severity_counts(df):
     """Count crashes at each severity level, worst first."""
     counts = df["severity"].value_counts().reindex(SEVERITY_ORDER, fill_value=0)
     return pd.DataFrame({"Severity": SEVERITY_ORDER, "Crashes": counts.values})
-
-
-def hour_weekday_table(df):
-    """A grid of crash counts: one row per weekday, one column per hour."""
-    table = pd.crosstab(df["weekday"], df["hour"])
-    return table.reindex(index=WEEKDAYS, columns=range(24), fill_value=0)
 
 
 def hour_label(hour):
